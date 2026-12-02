@@ -600,8 +600,8 @@ const FILTERS=[["all","전체"],["unread","읽기 전"],["reading","읽는 중"]
 function matchFilter(b,f){const m=mark(b.id);if(f==="all")return true;if(f==="nosum")return !b.hasSummary;if(f==="marked")return m.highlights.length>0;return b.hasSummary&&m.status===f}
 function spineHTML(b,dim){
   const m=mark(b.id);const h=hash(b.id);
-  const w=(0.82+((h%37)/37)*0.36).toFixed(2), ht=(78+(h>>5)%20)+"%";
-  const shade=["0%","8%","-8%","14%","-14%"][(h>>9)%5];
+  const w=(0.82+((h%37)/37)*0.36).toFixed(2), ht=(78+(h>>>5)%20)+"%";
+  const shade=["0%","8%","-8%","14%","-14%"][(h>>>9)%5];
   const kinds=["insight","key","apply"].filter(k=>m.highlights.some(x=>x.kind===k));
   const label=`${b.title}, ${b.author}. ${b.hasSummary?STATUS[m.status]+(m.progress?`, 진도 ${pct(m.progress)}%`:""):"요약 없음"}`;
   return `<button class="spine ${b.hasSummary?"":"nosum"} ${dim?"dim":""}" data-detail="${b.id}" aria-label="${esc(label)}" title="${esc(b.title)}"
