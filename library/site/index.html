@@ -143,7 +143,26 @@ h2.sec{font-family:var(--f-serif);font-weight:600;font-size:20px;margin:0 0 12px
 .todo li.is-done .q{text-decoration:line-through;color:var(--ink-3)}
 
 /* 책장 */
-.filters{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin:0}
+.shelf-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0 0 16px}
+.mgr{list-style:none;padding:0;margin:12px 0 18px;display:grid;gap:10px}
+.mgr li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px 10px;align-items:center;padding:10px;border:1px solid var(--rule);border-radius:var(--r);background:color-mix(in srgb,var(--wall) 35%,var(--paper))}
+.mgr .sw{width:22px;height:30px;border-radius:2px;border:0;padding:0;background:var(--c);box-shadow:inset -2px 0 0 rgba(0,0,0,.2)}
+.mgr .sw[aria-expanded="true"]{outline:2px solid var(--ink);outline-offset:2px}
+@media (pointer:coarse){.mgr .sw{width:30px;height:40px}.mgr li{grid-template-columns:30px minmax(0,1fr) auto}}
+.mgr input[type=text]{width:100%}
+.mgr .tools{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.mgr .tools .btn{padding:6px 10px;font-size:13px}
+.mgr .pal{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.pal button{width:24px;height:24px;border-radius:50%;border:2px solid transparent;background:var(--c);padding:0}
+.pal button[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px var(--paper) inset}
+.mgr .del{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px}
+.btn.danger{border-color:color-mix(in srgb,var(--accent) 60%,transparent);color:var(--accent)}
+.manage{margin-top:16px;border-top:1px solid var(--rule);padding-top:12px}
+.manage summary{cursor:pointer;font-weight:600;color:var(--ink-2);padding:6px 0}
+.manage .form{margin-top:10px}
+.manage textarea{min-height:60px}
+@media (pointer:coarse){.pal button{width:32px;height:32px}}
 .shelves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 22px}
 @media (max-width:900px){.shelves{grid-template-columns:minmax(0,1fr)}}
 .case{position:relative;padding:0 10px 0;border-radius:4px 4px 0 0;
@@ -367,7 +386,7 @@ mark.hl.note{background:transparent;text-decoration:underline dashed var(--ink-2
   </section>
 
   <section class="view" id="v-shelf" hidden>
-    <div class="filters" id="shelfFilters" role="group" aria-label="상태 필터"></div>
+    <div class="shelf-bar"><div class="filters" id="shelfFilters" role="group" aria-label="상태 필터"></div><button class="btn" id="shelfManage" hidden>책장 관리</button></div>
     <div class="shelves" id="shelves"></div>
   </section>
 
@@ -455,11 +474,22 @@ mark.hl.note{background:transparent;text-decoration:underline dashed var(--ink-2
 (() => {
 "use strict";
 /* ---------- 상수 ---------- */
-const AREAS = [
-  ["A","리더십"],["B","경영"],["C","투자·부동산·절세"],["D","에너지·기후테크"],["E","AI와 사회"],
-  ["F","심리"],["G","인문·철학"],["H","자녀교육"],["I","인생 2막"],["J","자기계발"]];
-const AREA_NAME = Object.fromEntries(AREAS);
-const AREA_CODE = Object.fromEntries(AREAS.map(([c,n])=>[n,c]));
+// 칸(영역): db shelves 가 원본이고, 비어 있으면 아래 기본값을 쓴다
+const DEFAULT_SHELVES = [
+  ["A","리더십","#7b2e2b"],["B","경영","#2f5b46"],["C","투자·부동산·절세","#23395b"],["D","에너지·기후테크","#a8792a"],["E","AI와 사회","#2f6670"],
+  ["F","심리","#8c4a52"],["G","인문·철학","#4f5a3a"],["H","자녀교육","#9a5434"],["I","인생 2막","#3f4a6b"],["J","자기계발","#6b7a3a"]];
+// 천 장정 팔레트 (보라 계열 제외)
+const CLOTH = ["#7b2e2b","#9a5434","#a8792a","#8a6d2f","#6b7a3a","#4f5a3a","#2f5b46","#2f6670","#23395b","#3f4a6b","#5a6470","#8c4a52","#6e3b2e","#3d4f3a","#7a5a3c","#4a4038"];
+function shelfList(){
+  if(S.shelves.size) return [...S.shelves.values()].sort((a,b)=>(a.order??99)-(b.order??99)||a.code.localeCompare(b.code));
+  return DEFAULT_SHELVES.map(([code,name,color],i)=>({code,name,color,order:i}));
+}
+function shelfOf(code){return shelfList().find(x=>x.code===code)}
+function shelfName(code){const x=shelfOf(code);return x?x.name:(code||"")}
+function firstCode(){const l=shelfList();return l.length?l[0].code:"A"}
+function areas(){return shelfList().map(x=>[x.code,x.name])}
+const AREA_NAME = new Proxy({}, {get:(_,c)=>typeof c==="string"?shelfName(c):undefined});
+const AREA_CODE = new Proxy({}, {get:(_,n)=>{if(typeof n!=="string")return undefined;const x=shelfList().find(y=>y.name===n);return x?x.code:undefined}});
 const KIND = {insight:"인사이트", key:"핵심", apply:"적용할 것"};
 const KLAB = {...KIND, note:"메모"};
 const fmtDate = (iso) => { const d=new Date(iso||""); return isNaN(d)?"":`${d.getMonth()+1}월 ${d.getDate()}일`; };
@@ -482,7 +512,7 @@ const GUIDE = [
 /* ---------- 상태 ---------- */
 const S = {
   db:null, user:null, sample:null, owner:false,
-  books:new Map(), marks:new Map(), sums:new Map(),
+  books:new Map(), marks:new Map(), sums:new Map(), shelves:new Map(), removed:new Map(),
   booksReady:false, view:"desk", filter:"all",
   vault:{kind:"all", area:"all", q:"", sort:"recent"},
   readerId:null, recs:[], blocks:[]
@@ -494,13 +524,16 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&
 const clen = (s) => [...(s||"")].length;
 const pct = (x) => Math.round((x||0)*100);
 function hash(s){let h=2166136261;for(const ch of s){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}return (h>>>0)}
-function areaColor(code){return `var(--a-${code||"A"})`}
+function areaColor(code){const x=shelfOf(code);if(x&&/^#[0-9a-fA-F]{6}$/.test(x.color||""))return x.color;return /^[A-J]$/.test(code||"")?`var(--a-${code})`:"#5a6470"}
 function store(k,v){try{ if(v===undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k,JSON.stringify(v)); }catch(e){ return null; }}
 let toastT; function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,2600)}
 const norm = (s) => String(s||"").replace(/[\s「」『』《》〈〉()（）:：,.·!?'"“”‘’\-–—]/g,"").toLowerCase();
 function mark(id){return S.marks.get(id) || {status:"unread",progress:0,lastPara:0,bookmarks:[],highlights:[],memo:""}}
-function sortedBooks(){return [...S.books.values()].sort((a,b)=> (a.areaCode||"").localeCompare(b.areaCode||"") || (a.rank||99)-(b.rank||99) || a.id.localeCompare(b.id))}
-function booksByArea(){const m=new Map(AREAS.map(([c])=>[c,[]]));for(const b of sortedBooks()){const c=b.areaCode||AREA_CODE[b.area]||"J";(m.get(c)||m.set(c,[]).get(c)).push(b)}return m}
+function codeOf(b){const c=b.areaCode;return c&&shelfOf(c)?c:(AREA_CODE[b.area]||firstCode())}
+function orderOf(code){const i=shelfList().findIndex(x=>x.code===code);return i<0?999:i}
+function sortedBooks(){return [...S.books.values()].sort((a,b)=> orderOf(codeOf(a))-orderOf(codeOf(b)) || (a.rank||99)-(b.rank||99) || a.id.localeCompare(b.id))}
+function booksByArea(){const m=new Map(areas().map(([c])=>[c,[]]));for(const b of sortedBooks()){const c=codeOf(b);(m.get(c)||m.set(c,[]).get(c)).push(b)}return m}
+function shelfBooks(code){return sortedBooks().filter(b=>codeOf(b)===code)}
 
 /* ---------- 마크다운 (제한 문법) ---------- */
 function parseInline(t){const segs=[];const re=/\*\*([^*]+)\*\*/g;let i=0,m;while((m=re.exec(t))){if(m.index>i)segs.push({t:t.slice(i,m.index),b:false});segs.push({t:m[1],b:true});i=re.lastIndex}if(i<t.length)segs.push({t:t.slice(i),b:false});return segs}
@@ -554,6 +587,8 @@ function saveMark(id,patch){
   renderAllLight();
   writeDoc("marks/"+id,()=>{const x=S.marks.get(id);return JSON.parse(JSON.stringify(x))});
 }
+function writeBookRaw(b){return writeDoc("books/"+b.id,()=>JSON.parse(JSON.stringify(b)))}
+async function deleteDoc(path){if(!S.db||!S.owner)return false;try{await S.db.doc(path).delete();return true}catch(e){toast("지우지 못했다. 잠시 뒤 다시 시도한다.");return false}}
 function saveBook(b){S.books.set(b.id,b);renderAllLight();return writeDoc("books/"+b.id,()=>JSON.parse(JSON.stringify(S.books.get(b.id))))}
 
 /* ---------- 요약 불러오기 ---------- */
@@ -588,7 +623,7 @@ function currentBook(){
   const next=sortedBooks().filter(b=>b.hasSummary&&mark(b.id).status==="unread").sort((a,b)=>(a.rank-b.rank)||a.areaCode.localeCompare(b.areaCode))[0];
   return next?{b:next,next:true}:null;
 }
-function coverHTML(b){return `<div class="cover" style="--c:${areaColor(b.areaCode)}"><span class="cl">${esc(b.area)}</span><span class="ct">${esc(b.title)}</span><span class="ca">${esc(b.author)}</span></div>`}
+function coverHTML(b){return `<div class="cover" style="--c:${areaColor(codeOf(b))}"><span class="cl">${esc(shelfName(codeOf(b)))}</span><span class="ct">${esc(b.title)}</span><span class="ca">${esc(b.author)}</span></div>`}
 function remainMin(b,m){const c=b.chars||5000;return Math.max(1,Math.round(c*(1-(m.progress||0))/CPM))}
 function renderDesk(){
   const cur=currentBook();const p=$("#nowPanel");
@@ -597,7 +632,7 @@ function renderDesk(){
     const {b,next}=cur;const m=mark(b.id);
     p.innerHTML=`<p class="eyebrow">${next?"다음에 읽을 책":"지금 읽는 책"}</p>
     <div class="now">${coverHTML(b)}<div style="min-width:0">
-      <span class="area-chip" style="--c:${areaColor(b.areaCode)}"><i></i>${esc(b.area)} · ${b.rank}번</span>
+      <span class="area-chip" style="--c:${areaColor(codeOf(b))}"><i></i>${esc(shelfName(codeOf(b)))} · ${b.rank}번</span>
       <h3>${esc(b.title)}</h3><div class="muted" style="font-size:13px">${esc(b.author)}</div>
       <div class="stats"><span>진도 ${pct(m.progress)}%</span><span>남은 시간 약 ${remainMin(b,m)}분</span><span>표시 ${m.highlights.length}개</span></div>
       <div class="meter" aria-hidden="true"><span style="width:${pct(m.progress)}%"></span></div>
@@ -642,7 +677,7 @@ function spineHTML(b,dim){
   const kinds=["insight","key","apply"].filter(k=>m.highlights.some(x=>x.kind===k));
   const label=`${b.title}, ${b.author}. ${b.hasSummary?STATUS[m.status]+(m.progress?`, 진도 ${pct(m.progress)}%`:""):"요약 없음"}`;
   return `<button class="spine ${b.hasSummary?"":"nosum"} ${dim?"dim":""}" data-detail="${b.id}" aria-label="${esc(label)}" title="${esc(b.title)}"
-    style="--w:${w};--h:${ht};--c:color-mix(in srgb,${areaColor(b.areaCode)} ${100-Math.abs(parseInt(shade))}%,${shade.startsWith("-")?"#000":"#fff"})">
+    style="--w:${w};--h:${ht};--c:color-mix(in srgb,${areaColor(codeOf(b))} ${100-Math.abs(parseInt(shade))}%,${shade.startsWith("-")?"#000":"#fff"})">
     ${m.progress>0&&b.hasSummary&&m.status!=="done"?`<span class="ribbon" style="--rib:${Math.round(m.progress*100)}%"></span>`:""}
     ${kinds.length?`<span class="slips">${kinds.map(k=>`<i class="slip-${k}"></i>`).join("")}</span>`:""}
     <span class="st${clen(b.title)>9?" long":""}">${esc(b.title)}</span>
@@ -653,6 +688,7 @@ function renderShelf(){
   const f=$("#shelfFilters");
   const all=sortedBooks();
   f.innerHTML=FILTERS.map(([k,n])=>`<button class="chip" data-filter="${k}" aria-pressed="${S.filter===k}">${n} <span style="opacity:.7;font-variant-numeric:tabular-nums">${all.filter(b=>matchFilter(b,k)).length}</span></button>`).join("");
+  $("#shelfManage").hidden=!S.owner;
   const host=$("#shelves");let html="";
   for(const [code,list] of booksByArea()){
     if(!list.length) continue;
@@ -678,9 +714,10 @@ async function openDetail(id){
   if($("#scrim").hidden)lastFocus=document.activeElement;
   const sheet=$("#sheet");const sc=$("#scrim");
   const bib=[b.author,b.translator&&b.translator!=="[확인 필요]"?b.translator+" 옮김":null,b.publisher&&b.publisher!=="[확인 필요]"?b.publisher:null,b.year].filter(Boolean).join(" · ");
-  sheet.style.setProperty("--c",areaColor(b.areaCode));
+  sheet.style.setProperty("--c",areaColor(codeOf(b)));
+  sheet.dataset.mode="book";delPending=null;
   sheet.innerHTML=`<button class="x" aria-label="닫기">×</button>
-    <span class="area-chip"><i></i>${esc(b.area)} · ${b.rank||"-"}번</span>
+    <span class="area-chip"><i></i>${esc(shelfName(codeOf(b)))} · ${b.rank||"-"}번</span>
     <h3>${esc(b.title)}</h3><div class="by">${esc(bib)}</div>
     <div class="row" style="margin-top:8px">${b.verification==="needs_check"?`<span class="badge warn" title="${esc(b.note||"")}">서지 확인 필요</span>`:""}${b.source==="recommend"?`<span class="badge">AI 추천</span>`:""}${b.requested&&!b.hasSummary?`<span class="badge">요약 대기 중</span>`:""}</div>
     ${b.why?`<p class="why">${esc(b.why)}</p>`:""}
@@ -689,7 +726,8 @@ async function openDetail(id){
       ${b.hasSummary?`<button class="btn primary" data-read="${b.id}">${m.progress>0.01?`이어 읽기 · ${pct(m.progress)}%부터`:"읽기 시작"}</button>`:(S.owner&&S.sample?`<button class="btn brass" data-gen="${b.id}">지금 바로 요약 만들기</button>`:"")}
       ${S.owner&&b.hasSummary?`<div class="seg" role="group" aria-label="상태">${Object.entries(STATUS).map(([k,n])=>`<button data-status="${k}" data-id="${b.id}" aria-pressed="${m.status===k}">${n}</button>`).join("")}</div>`:`<span class="muted" style="font-size:13px">${b.hasSummary?STATUS[m.status]:""}</span>`}
     </div>
-    <div id="genBox"></div>`;
+    <div id="genBox"></div>
+    ${S.owner?manageHTML(b):""}`;
   sc.hidden=false;setInert();sheet.querySelector(".x").focus();
   if(b.hasSummary){const s=await getSummary(id);const box=$("#dConcepts");if(!box)return;
     const cs=s?conceptsOf(s.md):[];
@@ -702,6 +740,141 @@ function closeSheet(){
   else if(back&&back.dataset&&back.dataset.detail){const again=document.querySelector(`[data-detail="${back.dataset.detail}"]`);if(again)again.focus()}
 }
 $("#scrim").addEventListener("click",e=>{if(e.target.id==="scrim"||e.target.closest(".x"))closeSheet()});
+
+/* ---------- 책 관리 · 책장 관리 ---------- */
+let delPending=null;
+function manageHTML(b){
+  const opts=areas().map(([c,n])=>`<option value="${c}" ${codeOf(b)===c?"selected":""}>${esc(n)}</option>`).join("");
+  const f=(id,label,val,type="text")=>`<label>${label}<input type="${type}" id="${id}" value="${esc(val??"")}"></label>`;
+  return `<details class="manage" id="manage"><summary>책 관리: 정보 수정 · 칸 이동 · 빼기</summary>
+    <form class="form" id="bookEdit" data-id="${b.id}">
+      ${f("eTitle","제목",b.title)}${f("eAuthor","저자",b.author)}
+      ${f("eTrans","번역자",b.translator)}${f("ePub","출판사",b.publisher)}
+      ${f("eYear","출간연도",b.year)}<label>칸<select id="eArea">${opts}</select></label>
+      <label class="full">왜 지금 필요한가<textarea id="eWhy">${esc(b.why||"")}</textarea></label>
+      <div class="full row"><button class="btn primary" type="submit">수정 저장</button></div>
+    </form>
+    <div class="row" style="margin-top:12px;justify-content:space-between">
+      <div class="row" style="gap:6px"><button class="btn" data-rank="-1" data-id="${b.id}">칸에서 앞으로</button><button class="btn" data-rank="1" data-id="${b.id}">뒤로</button></div>
+      <button class="btn danger" data-remove="${b.id}">서재에서 빼기</button>
+    </div></details>`;
+}
+function nextRank(code,exceptId){return Math.max(0,...shelfBooks(code).filter(x=>x.id!==exceptId).map(x=>x.rank||0))+1}
+async function saveBookEdit(id){
+  const b=S.books.get(id);if(!b||!S.owner)return;
+  const v=(k)=>$("#"+k).value.trim();
+  const code=$("#eArea").value;const moved=code!==codeOf(b);
+  const yr=parseInt(v("eYear"),10);
+  const nb={...b,title:v("eTitle")||b.title,author:v("eAuthor"),translator:v("eTrans")||null,publisher:v("ePub")||null,year:isNaN(yr)?null:yr,why:v("eWhy"),areaCode:code,area:shelfName(code)};
+  if(moved)nb.rank=nextRank(code,id);
+  const ok=await saveBook(nb);if(ok){toast(moved?`${shelfName(code)} 칸으로 옮겼다.`:"책 정보를 고쳤다.");openDetail(id)}
+}
+async function moveRank(id,dir){
+  const b=S.books.get(id);if(!b||!S.owner)return;
+  const list=shelfBooks(codeOf(b));const i=list.findIndex(x=>x.id===id);const j=i+dir;
+  if(j<0||j>=list.length){toast(dir<0?"이미 칸의 맨 앞이다.":"이미 칸의 맨 뒤다.");return}
+  // 칸 전체 순서를 1부터 다시 매겨 겹치는 rank 를 없앤다. 바뀐 책만 쓴다.
+  const order=list.slice();[order[i],order[j]]=[order[j],order[i]];
+  for(let k=0;k<order.length;k++){const x=order[k];if(x.rank!==k+1)await saveBook({...x,rank:k+1})}
+  toast(dir<0?"앞으로 옮겼다.":"뒤로 옮겼다.");openDetail(id);
+}
+async function removeBook(id,btn){
+  const b=S.books.get(id);if(!b||!S.owner)return;
+  if(delPending!==id){delPending=id;btn.textContent="한 번 더 누르면 뺀다";return}
+  delPending=null;
+  const nb={...b,removed:true,removedAt:new Date().toISOString()};
+  S.books.delete(id);S.removed.set(id,nb);renderAllLight();
+  const ok=await writeBookRaw(nb);closeSheet();
+  if(ok)toast(`『${b.title}』을 뺐다. 책장 관리에서 다시 꽂을 수 있다.`);
+}
+async function restoreBook(id){
+  const b=S.removed.get(id);if(!b||!S.owner)return;
+  const nb={...b};delete nb.removed;delete nb.removedAt;
+  if(!shelfOf(nb.areaCode))nb.areaCode=firstCode();
+  nb.area=shelfName(nb.areaCode);nb.rank=nextRank(nb.areaCode,id);
+  S.removed.delete(id);const ok=await saveBook(nb);if(ok)toast(`『${b.title}』을 다시 꽂았다.`);renderShelfManager();
+}
+// 칸 문서: shelves 가 비어 있으면 기본 10칸을 먼저 써 둔다
+async function ensureShelves(){
+  if(S.shelves.size)return true;
+  for(const x of shelfList()){S.shelves.set(x.code,{...x});const ok=await writeDoc("shelves/"+x.code,()=>({...S.shelves.get(x.code)}));if(!ok)return false}
+  return true;
+}
+async function writeShelf(x){S.shelves.set(x.code,{...x});renderAllLight();return writeDoc("shelves/"+x.code,()=>({...S.shelves.get(x.code)}))}
+function freeCode(){const used=new Set([...shelfList().map(x=>x.code),...[...S.books.values(),...S.removed.values()].map(b=>b.areaCode)]);for(const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZ")if(!used.has(c))return c;return null}
+function openShelfManager(){
+  if(!S.owner)return;
+  if($("#scrim").hidden)lastFocus=document.activeElement;
+  $("#sheet").dataset.mode="shelves";delPending=null;renderShelfManager();
+  $("#scrim").hidden=false;setInert();$("#sheet .x").focus();
+}
+let openPal=null;
+function renderShelfManager(){
+  const sheet=$("#sheet");if(sheet.dataset.mode!=="shelves")return;
+  const list=shelfList();const used=new Set(list.map(x=>x.color));
+  const pal=(code,cur,hide)=>`<div class="pal" role="group" aria-label="천 색" id="pal-${code}" ${hide?"hidden":""}>${CLOTH.map(c=>`<button type="button" style="--c:${c}" data-color="${c}" data-code="${code}" aria-pressed="${c===cur}" aria-label="색 ${c}"></button>`).join("")}</div>`;
+  const rows=list.map((x,i)=>{const n=shelfBooks(x.code).length;
+    const others=list.filter(y=>y.code!==x.code).map(y=>`<option value="${y.code}">${esc(y.name)}</option>`).join("");
+    return `<li data-code="${x.code}"><button type="button" class="sw" style="--c:${esc(areaColor(x.code))}" data-pick="${x.code}" aria-expanded="${openPal===x.code}" aria-label="${esc(x.name)} 색 바꾸기"></button>
+      <input type="text" id="sn-${x.code}" value="${esc(x.name)}" aria-label="칸 이름" data-rename="${x.code}">
+      <div class="tools"><button class="btn" data-sup="${x.code}" ${i===0?"disabled":""} aria-label="위로">위</button><button class="btn" data-sdown="${x.code}" ${i===list.length-1?"disabled":""} aria-label="아래로">아래</button></div>
+      ${pal(x.code,x.color,openPal!==x.code)}
+      <div class="del"><span class="muted">${n}권</span>${n?`<label>책을 옮길 칸 <select id="mv-${x.code}">${others}</select></label>`:""}<button class="btn danger" data-sdel="${x.code}" ${list.length<2?"disabled":""}>${delPending==="shelf:"+x.code?"한 번 더 누르면 삭제":n?"책을 옮기고 칸 삭제":"칸 삭제"}</button></div>
+    </li>`}).join("");
+  const nextColor=CLOTH.find(c=>!used.has(c))||CLOTH[0];
+  const rem=[...S.removed.values()].sort((a,b)=>String(b.removedAt||"").localeCompare(String(a.removedAt||"")));
+  sheet.innerHTML=`<button class="x" aria-label="닫기">×</button>
+    <p class="eyebrow">책장 관리</p><h3>칸 이름·색·순서</h3>
+    <p class="muted" style="margin:4px 0 0;font-size:13px">이름은 입력 칸을 벗어나면 저장된다. 순서는 책장과 독서 지도에 그대로 반영된다.</p>
+    <ul class="mgr">${rows}</ul>
+    <p class="eyebrow">새 칸</p>
+    <form class="form" id="newShelf"><label>칸 이름<input type="text" id="nsName" placeholder="예: 부동산 실전" required></label><label>색<input type="hidden" id="nsColor" value="${nextColor}"><span id="nsPal">${pal("new",nextColor)}</span></label><div class="full row"><button class="btn primary" type="submit">＋ 새 칸 만들기</button></div></form>
+    <p class="eyebrow" style="margin-top:18px">뺀 책 ${rem.length}권</p>
+    <ul class="queue">${rem.length?rem.map(b=>`<li><div style="min-width:0"><b style="font-family:var(--f-serif)">${esc(b.title)}</b> <span class="muted" style="font-size:13px">${esc(b.author)}</span></div><button class="btn" data-restore="${b.id}">다시 꽂기</button></li>`).join(""):`<li><span class="muted">뺀 책이 없다.</span></li>`}</ul>`;
+}
+async function shelfAction(t){
+  const list=shelfList();
+  if(t.dataset.color){const c=t.dataset.color;
+    if(t.dataset.code==="new"){$("#nsColor").value=c;$("#nsPal").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===t));return}
+    if(!(await ensureShelves()))return;const x=S.shelves.get(t.dataset.code);if(x){await writeShelf({...x,color:c});renderShelfManager()}return}
+  if(t.dataset.sup||t.dataset.sdown){if(!(await ensureShelves()))return;const code=t.dataset.sup||t.dataset.sdown;const l=shelfList();const i=l.findIndex(x=>x.code===code);const j=i+(t.dataset.sup?-1:1);if(j<0||j>=l.length)return;
+    const o=l.slice();[o[i],o[j]]=[o[j],o[i]];for(let k=0;k<o.length;k++)if(o[k].order!==k)await writeShelf({...o[k],order:k});renderShelfManager();$(`[data-${t.dataset.sup?"sup":"sdown"}="${code}"]`)?.focus();return}
+  if(t.dataset.sdel){const code=t.dataset.sdel;
+    if(delPending!=="shelf:"+code){delPending="shelf:"+code;renderShelfManager();return}
+    delPending=null;if(!(await ensureShelves()))return;
+    const books=shelfBooks(code);
+    if(books.length){const to=$("#mv-"+code)?.value;if(!to||!shelfOf(to))return;let r=nextRank(to);for(const b of books){await saveBook({...b,areaCode:to,area:shelfName(to),rank:r++})}
+      for(const b of [...S.removed.values()].filter(b=>b.areaCode===code)){const nb={...b,areaCode:to};S.removed.set(b.id,nb);await writeBookRaw(nb)}}
+    const name=shelfName(code);S.shelves.delete(code);renderAllLight();await deleteDoc("shelves/"+code);
+    toast(books.length?`${name} 칸의 책 ${books.length}권을 옮기고 칸을 지웠다.`:`${name} 칸을 지웠다.`);renderShelfManager();return}
+  if(t.dataset.restore){restoreBook(t.dataset.restore);return}
+  if(t.dataset.pick){openPal=openPal===t.dataset.pick?null:t.dataset.pick;renderShelfManager();$(`[data-pick="${t.dataset.pick}"]`)?.focus();return}
+}
+async function renameShelf(code,name){
+  name=name.trim();const x=shelfOf(code);if(!x||!name||name===x.name)return;
+  if(shelfList().some(y=>y.code!==code&&y.name===name)){toast("같은 이름의 칸이 이미 있다.");renderShelfManager();return}
+  if(!(await ensureShelves()))return;await writeShelf({...S.shelves.get(code),name});toast(`칸 이름을 '${name}'(으)로 바꿨다.`);
+}
+async function addShelf(name,color){
+  name=name.trim();if(!name)return;
+  if(shelfList().some(y=>y.name===name)){toast("같은 이름의 칸이 이미 있다.");return}
+  const code=freeCode();if(!code){toast("칸은 26개까지 만들 수 있다.");return}
+  if(!(await ensureShelves()))return;
+  const order=Math.max(-1,...shelfList().map(x=>x.order??0))+1;
+  await writeShelf({code,name,color,order});toast(`'${name}' 칸을 만들었다. 책을 꽂을 때 이 칸을 고를 수 있다.`);renderShelfManager();
+}
+$("#sheet").addEventListener("submit",e=>{
+  if(e.target.id==="newShelf"){e.preventDefault();addShelf($("#nsName").value,$("#nsColor").value)}
+  if(e.target.id==="bookEdit"){e.preventDefault();saveBookEdit(e.target.dataset.id)}
+});
+$("#sheet").addEventListener("change",e=>{const r=e.target.dataset&&e.target.dataset.rename;if(r)renameShelf(r,e.target.value)});
+$("#sheet").addEventListener("click",e=>{
+  const t=e.target.closest("button");if(!t)return;
+  if(t.dataset.rank){moveRank(t.dataset.id,+t.dataset.rank);return}
+  if(t.dataset.remove){removeBook(t.dataset.remove,t);return}
+  if($("#sheet").dataset.mode==="shelves"&&(t.dataset.color||t.dataset.sup||t.dataset.sdown||t.dataset.sdel||t.dataset.restore||t.dataset.pick))shelfAction(t);
+});
+$("#shelfManage").onclick=openShelfManager;
 
 /* ---------- 리더 ---------- */
 const FS=[16,18,20,22], LH=[1.65,1.85,2.05];
@@ -729,7 +902,7 @@ function renderArticle(){
   S.blocks=parseMd(s.md);
   const byPara=new Map();for(const h of m.highlights||[]){(byPara.get(h.para)||byPara.set(h.para,[]).get(h.para)).push(h)}
   const bm=new Set(m.bookmarks||[]);
-  let html=`<header class="head"><span class="area-chip" style="--c:${areaColor(b.areaCode)}"><i></i>${esc(b.area)}</span><h1>${esc(b.title)}</h1><div class="by">${esc(b.author)} · 약 ${Math.round((s.chars||clen(s.md))/CPM)}분</div></header>`;
+  let html=`<header class="head"><span class="area-chip" style="--c:${areaColor(codeOf(b))}"><i></i>${esc(shelfName(codeOf(b)))}</span><h1>${esc(b.title)}</h1><div class="by">${esc(b.author)} · 약 ${Math.round((s.chars||clen(s.md))/CPM)}분</div></header>`;
   let inList=false;
   for(const bl of S.blocks){
     const inner=`<span class="tx">${blockHTML(bl,byPara.get(bl.i)||[])}</span>`;
@@ -920,14 +1093,14 @@ $("#article").addEventListener("click",e=>{
 function renderVault(){
   const V=S.vault;
   $("#kindFilters").innerHTML=[["all","전체"],...Object.entries(KIND),["memo","메모"]].map(([k,n])=>`<button class="chip" data-vkind="${k}" aria-pressed="${V.kind===k}">${n}</button>`).join("");
-  const af=$("#areaFilter");if(!af.options.length)af.innerHTML=`<option value="all">모든 영역</option>`+AREAS.map(([c,n])=>`<option value="${c}">${esc(n)}</option>`).join("");af.value=V.area;
+  const af=$("#areaFilter");if(af.options.length!==areas().length+1)af.innerHTML=`<option value="all">모든 영역</option>`+areas().map(([c,n])=>`<option value="${c}">${esc(n)}</option>`).join("");af.value=V.area;
   $("#sortRecent").setAttribute("aria-pressed",V.sort==="recent");$("#sortBook").setAttribute("aria-pressed",V.sort==="book");
   const items=[];
   for(const [id,m] of S.marks){const b=S.books.get(id);if(!b)continue;
     for(const h of m.highlights||[])items.push({type:h.kind==="note"?"memo":h.kind,id,b,h,at:h.at});
     if(m.memo)items.push({type:"memo",id,b,memo:m.memo,at:m.updatedAt})}
   const q=V.q.trim().toLowerCase();
-  let list=items.filter(x=>(V.kind==="all"||x.type===V.kind)&&(V.area==="all"||x.b.areaCode===V.area)&&(!q||[x.h?.text,x.h?.note,x.memo,x.b.title].join(" ").toLowerCase().includes(q)));
+  let list=items.filter(x=>(V.kind==="all"||x.type===V.kind)&&(V.area==="all"||codeOf(x.b)===V.area)&&(!q||[x.h?.text,x.h?.note,x.memo,x.b.title].join(" ").toLowerCase().includes(q)));
   const host=$("#cards");
   if(!list.length){host.innerHTML=`<div class="notice" style="column-span:all">${items.length?"조건에 맞는 표시가 없다.":"아직 표시한 문장이 없다. 리더에서 문장을 드래그해 인사이트·핵심·적용할 것으로 표시하면 여기에 모인다."}</div>`;return}
   const nav=(x,para)=>`data-goto="${x.id}" data-para="${para}" tabindex="0" role="link" aria-label="${esc(x.b.title)}의 해당 문장으로 이동"`;
@@ -953,35 +1126,35 @@ $("#areaFilter").onchange=e=>{S.vault.area=e.target.value;renderVault()};
 $("#vaultSearch").oninput=e=>{S.vault.q=e.target.value;renderVault()};
 
 /* ---------- 추천 · 직접 꽂기 · 요약 대기 ---------- */
-function nextId(code){let n=0;for(const b of S.books.values())if(b.areaCode===code){const k=parseInt(b.id.slice(1),10);if(k>n)n=k}return code+String(n+1).padStart(2,"0")}
+function nextId(code){let n=0;for(const id of [...S.books.keys(),...S.removed.keys()])if(id[0]===code){const k=parseInt(id.slice(1),10);if(k>n)n=k}return code+String(n+1).padStart(2,"0")}
 async function addBook({title,author,area,why,publisher,source}){
   if(!S.owner){toast("서재 주인만 책을 꽂을 수 있다.");return null}
   const t=norm(title);const dup=[...S.books.values()].find(b=>norm(b.title)===t);
   if(dup){toast("이미 서재에 있는 책이다.");return dup}
-  const code=AREA_CODE[area]||area||"J";const id=nextId(code);
-  const rank=Math.max(0,...[...S.books.values()].filter(b=>b.areaCode===code).map(b=>b.rank||0))+1;
+  const code=AREA_CODE[area]||(shelfOf(area)?area:firstCode());const id=nextId(code);
+  const rank=Math.max(0,...shelfBooks(code).map(b=>b.rank||0))+1;
   const b={id,area:AREA_NAME[code],areaCode:code,rank,title:title.trim(),author:(author||"").trim(),translator:null,publisher:publisher||null,year:null,originalTitle:null,
     why:(why||"").trim(),verification:"needs_check",note:"서재에서 직접 추가한 책. 서지 확인 필요",hasSummary:false,requested:true,chars:0,source:source||"manual",addedAt:new Date().toISOString()};
-  const ok=await saveBook(b);if(ok)toast(`『${b.title}』을 ${b.area} 칸에 꽂았다.`);return b;
+  const ok=await saveBook(b);if(ok)toast(`『${b.title}』을 ${shelfName(code)} 칸에 꽂았다.`);return b;
 }
 function renderRecommend(){
-  const fa=$("#fArea");if(!fa.options.length)fa.innerHTML=AREAS.map(([c,n])=>`<option value="${c}">${esc(n)}</option>`).join("");
+  const fa=$("#fArea");if(fa.options.length!==areas().length)fa.innerHTML=areas().map(([c,n])=>`<option value="${c}">${esc(n)}</option>`).join("");
   $("#recBtn").disabled=!(S.owner&&S.sample);
   if(!S.sample)$("#recState").textContent="이 화면에서는 Claude에게 물어볼 수 없다.";
   else if(!S.owner)$("#recState").textContent="서재 주인만 추천을 받을 수 있다.";
   $("#fSubmit").disabled=!S.owner;
   $("#recList").innerHTML=S.recs.map((r,i)=>{const have=[...S.books.values()].some(b=>norm(b.title)===norm(r.title));
-    return `<div class="panel rec" style="box-shadow:none"><span class="area-chip" style="--c:${areaColor(AREA_CODE[r.area]||"J")}"><i></i>${esc(r.area)}</span><h4>${esc(r.title)}</h4><div class="muted" style="font-size:13px">${esc(r.author)}</div><p style="margin:0;font-family:var(--f-serif);font-size:14px">${esc(r.why)}</p><div class="row"><span class="badge warn">서지 확인 필요</span>${have?`<span class="badge">서재에 있음</span>`:`<button class="btn" data-rec="${i}">꽂기</button>`}</div></div>`}).join("");
+    return `<div class="panel rec" style="box-shadow:none"><span class="area-chip" style="--c:${areaColor(AREA_CODE[r.area]||firstCode())}"><i></i>${esc(r.area)}</span><h4>${esc(r.title)}</h4><div class="muted" style="font-size:13px">${esc(r.author)}</div><p style="margin:0;font-family:var(--f-serif);font-size:14px">${esc(r.why)}</p><div class="row"><span class="badge warn">서지 확인 필요</span>${have?`<span class="badge">서재에 있음</span>`:`<button class="btn" data-rec="${i}">꽂기</button>`}</div></div>`}).join("");
   const q=sortedBooks().filter(b=>!b.hasSummary);
-  $("#queue").innerHTML=q.length?q.map((b,i)=>`<li><div style="min-width:0"><b style="font-family:var(--f-serif)">${esc(b.title)}</b> <span class="muted" style="font-size:13px">${esc(b.author)} · ${esc(b.area)}</span></div>${S.owner&&S.sample?`<button class="btn${i===0?" brass":""}" data-gen="${b.id}">지금 바로 요약 만들기</button>`:`<span class="muted" style="font-size:13px">요약 대기</span>`}</li>`).join(""):`<li><span class="muted">모든 책에 요약이 있다.</span></li>`;
+  $("#queue").innerHTML=q.length?q.map((b,i)=>`<li><div style="min-width:0"><b style="font-family:var(--f-serif)">${esc(b.title)}</b> <span class="muted" style="font-size:13px">${esc(b.author)} · ${esc(shelfName(codeOf(b)))}</span></div>${S.owner&&S.sample?`<button class="btn${i===0?" brass":""}" data-gen="${b.id}">지금 바로 요약 만들기</button>`:`<span class="muted" style="font-size:13px">요약 대기</span>`}</li>`).join(""):`<li><span class="muted">모든 책에 요약이 있다.</span></li>`;
 }
 $("#recBtn").onclick=async()=>{
   if(!S.sample||!S.owner)return;const btn=$("#recBtn");btn.disabled=true;$("#recState").textContent="Claude가 서재와 표시 기록을 살펴보는 중이다.";
   const titles=sortedBooks().map(b=>b.title).join(", ");
   const hl=[];for(const [id,m] of S.marks)for(const h of m.highlights||[])hl.push(`[${KLAB[h.kind]}] ${h.text}${h.note?" (메모: "+h.note+")":""} — ${S.books.get(id)?.title||id}`);
-  const prompt=`너는 개인 서재의 사서다.\n${PROFILE}\n\n이미 서재에 있는 책: ${titles}\n\n독자가 최근 표시한 문장:\n${hl.slice(-25).join("\n")||"(아직 없음)"}\n\n이 독자에게 지금 필요한 새 책 6권을 추천하라. 규칙:\n- 한국에서 출간된 실존 책만, 번역서는 한국어판 제목으로. 확신이 없는 책은 넣지 않는다.\n- 이미 있는 책은 제외한다.\n- area는 다음 중 하나: ${AREAS.map(a=>a[1]).join(", ")}\n- why는 독자 상황에 맞춘 한 문장, 평서체 "~다".\nJSON 배열만 출력한다: [{"title":"","author":"","area":"","why":""}]`;
+  const prompt=`너는 개인 서재의 사서다.\n${PROFILE}\n\n이미 서재에 있는 책: ${titles}\n\n독자가 최근 표시한 문장:\n${hl.slice(-25).join("\n")||"(아직 없음)"}\n\n이 독자에게 지금 필요한 새 책 6권을 추천하라. 규칙:\n- 한국에서 출간된 실존 책만, 번역서는 한국어판 제목으로. 확신이 없는 책은 넣지 않는다.\n- 이미 있는 책은 제외한다.\n- area는 다음 중 하나: ${areas().map(a=>a[1]).join(", ")}\n- why는 독자 상황에 맞춘 한 문장, 평서체 "~다".\nJSON 배열만 출력한다: [{"title":"","author":"","area":"","why":""}]`;
   try{const r=await S.sample.json(prompt,{modelTier:"default"});
-    const arr=(Array.isArray(r)?r:(r&&r.books)||[]).filter(x=>x&&typeof x.title==="string").slice(0,6).map(x=>({title:String(x.title),author:String(x.author||""),area:AREA_CODE[x.area]?x.area:"자기계발",why:String(x.why||"")}));
+    const arr=(Array.isArray(r)?r:(r&&r.books)||[]).filter(x=>x&&typeof x.title==="string").slice(0,6).map(x=>({title:String(x.title),author:String(x.author||""),area:AREA_CODE[x.area]?x.area:shelfName(firstCode()),why:String(x.why||"")}));
     S.recs=arr;$("#recState").textContent=arr.length?"추천 6권이다. 서지 정보는 서점에서 확인한다.":"추천을 받지 못했다. 다시 시도한다.";
   }catch(e){$("#recState").textContent=e&&e.code==="rate_limited"?"요청이 많다. 잠시 뒤 다시 시도한다.":e&&e.code==="not_granted"?"Claude에게 묻는 권한이 꺼져 있다.":"추천을 받지 못했다. 잠시 뒤 다시 시도한다."}
   btn.disabled=false;renderRecommend();
@@ -1026,7 +1199,7 @@ document.addEventListener("click",e=>{
   const sa=e.target.closest("[data-shelfarea]");if(sa){const code=sa.dataset.shelfarea;go("shelf");requestAnimationFrame(()=>{const c=$("#case-"+code);if(c){c.scrollIntoView({block:"start"});const sp=c.querySelector(".spine");if(sp)sp.focus({preventScroll:true})}});return}
   const st=e.target.closest("[data-status]");if(st&&S.owner){const id=st.dataset.id;saveMark(id,{status:st.dataset.status,...(st.dataset.status==="done"?{progress:1}:{})});openDetail(id);return}
   const g=e.target.closest("[data-gen]");if(g){const host=$("#genBox");if(host&&!$("#scrim").hidden)generateSummary(g.dataset.gen,host);else{openDetail(g.dataset.gen).then(()=>generateSummary(g.dataset.gen,$("#genBox")))}return}
-  const sh=e.target.closest("[data-shelve]");if(sh){const cur=S.books.get(S.readerId);addBook({title:sh.dataset.shelve,author:sh.dataset.author,area:cur?cur.areaCode:"J",why:cur?`『${cur.title}』과 함께 읽으면 좋은 책이다.`:"",source:"related"}).then(()=>renderArticle());return}
+  const sh=e.target.closest("[data-shelve]");if(sh){const cur=S.books.get(S.readerId);addBook({title:sh.dataset.shelve,author:sh.dataset.author,area:cur?codeOf(cur):firstCode(),why:cur?`『${cur.title}』과 함께 읽으면 좋은 책이다.`:"",source:"related"}).then(()=>renderArticle());return}
   if(!e.target.closest("#aaPop,#rAa"))$("#aaPop").hidden=true;
   if(!e.target.closest("#hlPop,mark.hl"))$("#hlPop").hidden=true;
 });
@@ -1043,11 +1216,16 @@ async function start(){
   if(!db){setStatus("이 화면에서는 서재 데이터를 불러올 수 없다. claude.ai에 로그인한 상태에서 열어야 한다.");return}
   const timer=setTimeout(()=>{if(!S.booksReady)setStatus("서재 데이터에 아직 연결되지 않았다. 네트워크 상태를 확인한다. 연결되면 자동으로 열린다.")},10000);
   db.collection("books").onSnapshot(snap=>{
-    S.books=new Map(snap.docs.map(d=>[d.id,{...d.data(),id:d.id}]));
+    const all=snap.docs.map(d=>({...d.data(),id:d.id}));
+    S.books=new Map(all.filter(b=>!b.removed).map(b=>[b.id,b]));S.removed=new Map(all.filter(b=>b.removed).map(b=>[b.id,b]));
     if(!snap.metadata.fromCache||snap.size){clearTimeout(timer);S.booksReady=true;
       if(!snap.size)setStatus("서재가 비어 있다. Claude에게 책 목록과 요약 업로드를 요청하면 책장이 채워진다.");else setStatus(null);
       route()}
   },err=>{clearTimeout(timer);setStatus("서재 데이터를 불러오지 못했다. 페이지를 다시 연다.")});
+  db.collection("shelves").onSnapshot(snap=>{
+    S.shelves=new Map(snap.docs.map(d=>[d.id,{...d.data(),code:d.id}]));renderAllLight();
+    if(!$("#scrim").hidden&&$("#sheet").dataset.mode==="shelves")renderShelfManager();
+  },()=>{});
   db.collection("marks").onSnapshot(snap=>{
     for(const ch of snap.docChanges()){if(ch.type==="removed")S.marks.delete(ch.doc.id);else if(!ch.doc.metadata.hasPendingWrites)S.marks.set(ch.doc.id,{...mark(ch.doc.id),...ch.doc.data()})}
     renderAllLight();

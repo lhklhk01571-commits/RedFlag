@@ -15,7 +15,8 @@
 | `dev/` | 가짜 db를 붙인 로컬 미리보기와 Playwright 점검 스크립트 |
 
 ## 서재 데이터 (아티팩트 db)
-- `books/{id}`: 책 정보, `hasSummary`, `requested`
+- `shelves/{code}`: 칸 이름·색·순서. 책장 탭의 [책장 관리]에서 추가·이름 변경·색·순서·삭제
+- `books/{id}`: 책 정보, `hasSummary`, `requested`. 책 상세 시트의 '책 관리'에서 정보 수정·칸 이동·순서·빼기(되돌리기 가능)
 - `summaries/{id}`: 요약 본문 `md`
 - `marks/{id}`: 상태, 진도, 마지막 문단, 책갈피, 표시한 문장(문단·위치·종류·메모·완료), 메모
 - 쓰기는 아티팩트 주인(owner)만 할 수 있다.
@@ -26,7 +27,8 @@ node tools/build-batches.js
 node dev/build-preview.js
 cd dev && python3 -m http.server 8765
 # http://localhost:8765/preview.html  (?reset=1 로 가짜 db 초기화, ?owner=0 로 읽기 전용 보기)
-node dev/shots.js   # 데스크톱·모바일 스크린샷과 저장·복원 점검
+node dev/shots.js          # 데스크톱·모바일 스크린샷과 저장·복원 점검
+node dev/shelves-test.js   # 책장 관리 시나리오 점검
 ```
 
 ## 새 요약 채우기

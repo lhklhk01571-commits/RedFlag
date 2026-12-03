@@ -13,7 +13,7 @@
     if (!seedP) seedP = (async () => {
       try { const s = localStorage.getItem(KEY); if (s && !params.has("reset")) { data = JSON.parse(s); return data; } } catch (e) {}
       const seed = await (await fetch("seed/seed.json")).json();
-      data = { books: seed.books, summaries: seed.summaries, marks: {} };
+      data = { shelves: seed.shelves || {}, books: seed.books, summaries: seed.summaries, marks: {} };
       persist(); return data;
     })();
     return seedP;
